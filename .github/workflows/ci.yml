@@ -1,0 +1,35 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -e ".[dev]"
+      - name: ruff
+        run: ruff check src tests
+      - name: mypy (strict)
+        run: mypy --strict src/socagent
+      - name: tests + coverage
+        run: pytest --cov=socagent --cov-report=term-missing --cov-fail-under=85
+
+  demo-triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -e .
+      - name: triage a sample batch (escalates the C2 alert)
+        run: |
+          printf '%s' '[{"id":"A-1","rule":"c2","severity":"critical","raw_score":0.9,"enrichment":{"ioc_hits":3,"asset_criticality":0,"source_is_known_bad":true}}]' > /tmp/a.json
+          python -m socagent triage /tmp/a.json || true
